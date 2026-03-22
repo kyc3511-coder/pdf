@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF 도구함 - 병합 및 추출</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PDF-Lib library for client-side PDF manipulation -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', 'Apple SD Gothic Neo', sans-serif; }
+        .drop-zone--over { border-color: #3b82f6; background-color: #eff6ff; }
+        .file-card { transition: all 0.2s ease; }
+        .file-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <div class="max-w-4xl mx-auto px-4 py-12">
+        <!-- Header -->
+        <header class="text-center mb-12">
+            <div class="inline-block p-3 bg-blue-600 rounded-2xl mb-4 shadow-lg shadow-blue-200">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <h1 class="text-3xl font-bold text-slate-900 mb-2">PDF 매니저</h1>
+            <p class="text-slate-500">브라우저 내에서 안전하게 PDF를 병합하고 페이지를 추출하세요.</p>
+        </header>
+
+        <!-- Main Tabs -->
+        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+            <div class="flex border-b border-slate-100">
+                <button onclick="switchTab('merge')" id="tab-merge" class="flex-1 py-4 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 transition-colors">PDF 병합</button>
+                <button onclick="switchTab('extract')" id="tab-extract" class="flex-1 py-4 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-colors">페이지 추출</button>
+            </div>
+
+            <div class="p-8">
+                <!-- Drop Zone -->
+                <div id="drop-zone" class="border-2 border-dashed border-slate-200 rounded-2xl p-10 text-center cursor-pointer hover:border-blue-400 transition-colors group">
+                    <input type="file" id="file-input" multiple accept=".pdf" class="hidden">
+                    <div class="flex flex-col items-center">
+                        <div class="w-12 h-12 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                            </svg>
+                        </div>
+                        <p class="text-slate-700 font-medium">PDF 파일을 드래그하거나 클릭하여 추가하세요</p>
+                        <p class="text-slate-400 text-sm mt-1">여러 파일을 동시에 선택할 수 있습니다.</p>
+                    </div>
+                </div>
+
+                <!-- File List Container -->
+                <div id="file-list-section" class="mt-8 hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-semibold text-slate-700">추가된 파일 (<span id="file-count">0</span>)</h3>
+                        <button onclick="clearFiles()" class="text-sm text-red-500 hover:text-red-600 font-medium">전체 삭제</button>
+                    </div>
+                    <div id="file-list" class="space-y-3 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
+                        <!-- Files will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Action Areas -->
+                <div id="merge-actions" class="mt-10 pt-6 border-t border-slate-100 flex flex-col items-center hidden">
+                    <button onclick="handleMerge()" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-10 rounded-xl shadow-lg shadow-blue-100 transition-all flex items-center justify-center gap-2">
+                        <span>하나의 PDF로 병합하기</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div id="extract-actions" class="mt-10 pt-6 border-t border-slate-100 hidden">
+                    <div class="max-w-md mx-auto">
+                        <label class="block text-sm font-semibold text-slate-700 mb-2 text-center">추출할 페이지 범위</label>
+                        <input type="text" id="page-range" placeholder="예: 1, 3, 5-8" class="w-full border border-slate-200 rounded-xl px-4 py-3 text-center focus:ring-2 focus:ring-blue-500 focus:outline-none mb-4">
+                        <p class="text-xs text-slate-400 text-center mb-6">쉼표(,)와 하이픈(-)을 사용하여 페이지를 지정하세요.</p>
+                        <button onclick="handleExtract()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-10 rounded-xl shadow-lg shadow-indigo-100 transition-all">
+                            선택한 페이지 추출하기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info Card -->
+        <div class="bg-blue-50 border border-blue-100 rounded-2xl p-5 flex items-start gap-4">
+            <div class="text-blue-500 mt-0.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <div>
+                <h4 class="font-bold text-blue-900 text-sm">보안 안내</h4>
+                <p class="text-blue-700 text-xs leading-relaxed mt-1">파일은 서버로 전송되지 않으며 모든 처리는 사용자의 기기에서만 수행됩니다. 안심하고 중요한 문서를 처리하세요.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Message Modal (Custom Box) -->
+    <div id="status-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center">
+            <div id="status-icon" class="mb-4 flex justify-center"></div>
+            <h3 id="status-title" class="text-xl font-bold mb-2">처리 중...</h3>
+            <p id="status-message" class="text-slate-500 text-sm mb-6">파일을 처리하고 있습니다. 잠시만 기다려 주세요.</p>
+            <div id="status-spinner" class="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto"></div>
+            <button id="status-close" onclick="closeStatus()" class="hidden w-full bg-slate-800 text-white font-bold py-3 rounded-xl">확인</button>
+        </div>
+    </div>
+
+    <script>
+        const { PDFDocument } = PDFLib;
+        
+        let files = [];
+        let activeTab = 'merge';
+
+        // UI Selectors
+        const fileInput = document.getElementById('file-input');
+        const dropZone = document.getElementById('drop-zone');
+        const fileList = document.getElementById('file-list');
+        const fileCountEl = document.getElementById('file-count');
+        const fileListSection = document.getElementById('file-list-section');
+        const mergeActions = document.getElementById('merge-actions');
+        const extractActions = document.getElementById('extract-actions');
+        const tabMerge = document.getElementById('tab-merge');
+        const tabExtract = document.getElementById('tab-extract');
+        const statusModal = document.getElementById('status-modal');
+        const statusTitle = document.getElementById('status-title');
+        const statusMessage = document.getElementById('status-message');
+        const statusIcon = document.getElementById('status-icon');
+        const statusSpinner = document.getElementById('status-spinner');
+        const statusClose = document.getElementById('status-close');
+
+        // Initial setup
+        function switchTab(tab) {
+            activeTab = tab;
+            if (tab === 'merge') {
+                tabMerge.className = "flex-1 py-4 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 transition-colors";
+                tabExtract.className = "flex-1 py-4 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-colors";
+            } else {
+                tabMerge.className = "flex-1 py-4 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-colors";
+                tabExtract.className = "flex-1 py-4 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 transition-colors";
+                // If in extract mode, and we have multiple files, we should probably warn or just use the first one
+            }
+            updateUI();
+        }
+
+        // Drop zone listeners
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone--over');
+        });
+        ['dragleave', 'dragend'].forEach(type => {
+            dropZone.addEventListener(type, () => dropZone.classList.remove('drop-zone--over'));
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone--over');
+            if (e.dataTransfer.files.length) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        function handleFiles(newFiles) {
+            const pdfFiles = Array.from(newFiles).filter(file => file.type === "application/pdf");
+            
+            if (pdfFiles.length < newFiles.length) {
+                showStatus('알림', 'PDF 파일만 추가 가능합니다.', 'error');
+            }
+
+            pdfFiles.forEach(file => {
+                files.push({
+                    id: Math.random().toString(36).substr(2, 9),
+                    file: file,
+                    name: file.name,
+                    size: (file.size / 1024 / 1024).toFixed(2) + ' MB'
+                });
+            });
+
+            updateUI();
+        }
+
+        function removeFile(id) {
+            files = files.filter(f => f.id !== id);
+            updateUI();
+        }
+
+        function moveFile(id, direction) {
+            const index = files.findIndex(f => f.id === id);
+            if (direction === -1 && index > 0) {
+                const temp = files[index];
+                files[index] = files[index - 1];
+                files[index - 1] = temp;
+            } else if (direction === 1 && index < files.length - 1) {
+                const temp = files[index];
+                files[index] = files[index + 1];
+                files[index + 1] = temp;
+            }
+            updateUI();
+        }
+
+        function clearFiles() {
+            files = [];
+            updateUI();
+        }
+
+        function updateUI() {
+            fileCountEl.textContent = files.length;
+            
+            if (files.length > 0) {
+                fileListSection.classList.remove('hidden');
+                
+                if (activeTab === 'merge') {
+                    mergeActions.classList.remove('hidden');
+                    extractActions.classList.add('hidden');
+                } else {
+                    mergeActions.classList.add('hidden');
+                    extractActions.classList.remove('hidden');
+                }
+            } else {
+                fileListSection.classList.add('hidden');
+                mergeActions.classList.add('hidden');
+                extractActions.classList.add('hidden');
+            }
+
+            renderFileList();
+        }
+
+        function renderFileList() {
+            fileList.innerHTML = '';
+            files.forEach((f, index) => {
+                const card = document.createElement('div');
+                card.className = "file-card flex items-center gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4";
+                
+                let controls = `
+                    <div class="flex flex-col gap-1">
+                        <button onclick="moveFile('${f.id}', -1)" class="p-1 hover:bg-white rounded transition-colors text-slate-400 ${index === 0 ? 'opacity-20 cursor-not-allowed' : 'hover:text-blue-600'}" ${index === 0 ? 'disabled' : ''}>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M5 15l7-7 7 7"/></svg>
+                        </button>
+                        <button onclick="moveFile('${f.id}', 1)" class="p-1 hover:bg-white rounded transition-colors text-slate-400 ${index === files.length - 1 ? 'opacity-20 cursor-not-allowed' : 'hover:text-blue-600'}" ${index === files.length - 1 ? 'disabled' : ''}>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                    </div>
+                `;
+
+                if (activeTab === 'extract' && files.length > 1 && index > 0) {
+                    card.classList.add('opacity-50');
+                }
+
+                card.innerHTML = `
+                    ${activeTab === 'merge' ? controls : '<div class="w-6"></div>'}
+                    <div class="flex-1 min-w-0">
+                        <p class="font-semibold text-sm text-slate-800 truncate" title="${f.name}">${f.name}</p>
+                        <p class="text-xs text-slate-400">${f.size}</p>
+                    </div>
+                    <button onclick="removeFile('${f.id}')" class="p-2 text-slate-400 hover:text-red-500 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                `;
+                fileList.appendChild(card);
+            });
+        }
+
+        // Logic for PDF Merging
+        async function handleMerge() {
+            if (files.length < 2) {
+                showStatus('알림', '병합하려면 최소 2개의 파일이 필요합니다.', 'error');
+                return;
+            }
+
+            showStatus('처리 중', '여러 개의 PDF를 하나의 파일로 합치는 중입니다...');
+
+            try {
+                const mergedPdf = await PDFDocument.create();
+                
+                for (const fileObj of files) {
+                    const arrayBuffer = await fileObj.file.arrayBuffer();
+                    const pdf = await PDFDocument.load(arrayBuffer);
+                    const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+                    pages.forEach(page => mergedPdf.addPage(page));
+                }
+
+                const pdfBytes = await mergedPdf.save();
+                downloadFile(pdfBytes, 'merged_document.pdf');
+                showStatus('성공!', 'PDF 병합이 완료되어 다운로드를 시작합니다.', 'success');
+            } catch (err) {
+                console.error(err);
+                showStatus('오류 발생', '파일 처리 중 문제가 발생했습니다. PDF 형식을 확인해 주세요.', 'error');
+            }
+        }
+
+        // Logic for PDF Extraction
+        async function handleExtract() {
+            const rangeInput = document.getElementById('page-range').value.trim();
+            if (!rangeInput) {
+                showStatus('알림', '추출할 페이지 번호를 입력해 주세요.', 'error');
+                return;
+            }
+
+            if (files.length === 0) return;
+            const targetFile = files[0]; // Always use the first one in extraction mode for simplicity
+
+            showStatus('처리 중', '선택하신 페이지를 추출하는 중입니다...');
+
+            try {
+                const arrayBuffer = await targetFile.file.arrayBuffer();
+                const srcPdf = await PDFDocument.load(arrayBuffer);
+                const totalPages = srcPdf.getPageCount();
+                
+                const pagesToExtract = parsePageRange(rangeInput, totalPages);
+                
+                if (pagesToExtract.length === 0) {
+                    showStatus('알림', '유효한 페이지 번호를 입력해 주세요.', 'error');
+                    return;
+                }
+
+                const newPdf = await PDFDocument.create();
+                // Pages in pdf-lib are 0-indexed internally, but user input is 1-indexed
+                const copiedPages = await newPdf.copyPages(srcPdf, pagesToExtract.map(p => p - 1));
+                copiedPages.forEach(page => newPdf.addPage(page));
+
+                const pdfBytes = await newPdf.save();
+                downloadFile(pdfBytes, `extracted_${targetFile.name}`);
+                showStatus('성공!', '페이지 추출이 완료되었습니다.', 'success');
+            } catch (err) {
+                console.error(err);
+                showStatus('오류 발생', '페이지 번호 형식이 잘못되었거나 파일에 접근할 수 없습니다.', 'error');
+            }
+        }
+
+        function parsePageRange(rangeStr, maxPages) {
+            const result = new Set();
+            const parts = rangeStr.split(',').map(p => p.trim());
+            
+            for (const part of parts) {
+                if (part.includes('-')) {
+                    const [start, end] = part.split('-').map(Number);
+                    if (start && end && start <= end) {
+                        for (let i = start; i <= end; i++) {
+                            if (i >= 1 && i <= maxPages) result.add(i);
+                        }
+                    }
+                } else {
+                    const num = Number(part);
+                    if (num && num >= 1 && num <= maxPages) result.add(num);
+                }
+            }
+            return Array.from(result).sort((a, b) => a - b);
+        }
+
+        function downloadFile(data, filename) {
+            const blob = new Blob([data], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 100);
+        }
+
+        // Modal Handling
+        function showStatus(title, message, type = 'loading') {
+            statusModal.classList.remove('hidden');
+            statusTitle.textContent = title;
+            statusMessage.textContent = message;
+            
+            statusIcon.innerHTML = '';
+            statusSpinner.classList.add('hidden');
+            statusClose.classList.add('hidden');
+
+            if (type === 'loading') {
+                statusSpinner.classList.remove('hidden');
+            } else if (type === 'success') {
+                statusIcon.innerHTML = `<div class="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" /></svg>
+                </div>`;
+                statusClose.classList.remove('hidden');
+            } else if (type === 'error') {
+                statusIcon.innerHTML = `<div class="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </div>`;
+                statusClose.classList.remove('hidden');
+            }
+        }
+
+        function closeStatus() {
+            statusModal.classList.add('hidden');
+        }
+
+        window.onclick = function(event) {
+            if (event.target == statusModal) {
+                if (!statusClose.classList.contains('hidden')) {
+                    closeStatus();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
